@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f5f0" />
+    <meta
+      name="description"
+      content="Thoughtfully made everyday shoes and slippers. Find your new favourite pair at Sole Studio."
+    />
+    <title>Sole Studio — Find your everyday</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="announcement">A little more comfort, every day <span>✳</span> Free delivery on orders over $75</div>
+    <header class="site-header">
+      <a class="wordmark" href="#" aria-label="Sole Studio home">sole<span>.</span></a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#shop">Shop all</a>
+        <a href="#shop" data-nav-category="Slippers">Slippers</a>
+        <a href="#shop" data-nav-category="Shoes">Shoes</a>
+        <a href="#story">Our story</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button admin-trigger" id="admin-open" aria-label="Open store back office" title="Store back office">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
+        </button>
+        <button class="cart-button" id="cart-open" aria-label="Open shopping bag">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
+          <span>Bag</span><span class="cart-count" id="cart-count">0</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> MADE FOR THE EVERYDAY</div>
+          <h1>Find your<br />everyday <em>favourite.</em></h1>
+          <p>Good shoes take you places. Great ones make every step feel like you.</p>
+          <a class="button button-dark" href="#shop">Find your pair <span aria-hidden="true">↗</span></a>
+          <div class="hero-note"><span class="note-stars">★★★★★</span> Loved by 2,400+ happy feet</div>
+        </div>
+        <div class="hero-image">
+          <img
+            src="https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=1400&q=85"
+            alt="A pair of classic leather sandals"
+          />
+          <div class="image-label"><span>THE EVERYDAY EDIT</span><strong>Easy does it.</strong></div>
+          <span class="hero-sticker">made to<br />move <span>↗</span></span>
+        </div>
+        <div class="hero-scroll"><span></span> SCROLL TO EXPLORE</div>
+      </section>
+
+      <section class="benefits" aria-label="Our promises">
+        <div><span class="benefit-icon">✳</span><span>Comfort comes first</span></div>
+        <div><span class="benefit-icon">◌</span><span>Made to last</span></div>
+        <div><span class="benefit-icon">↗</span><span>Free delivery over $75</span></div>
+        <div><span class="benefit-icon">♡</span><span>Easy 30-day returns</span></div>
+      </section>
+
+      <section class="shop-section" id="shop">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">A GOOD PLACE TO START</div>
+            <h2>A pair for <em>everywhere.</em></h2>
+          </div>
+          <p>From slow mornings to one-more-errand afternoons.<br />Meet the pairs you'll reach for on repeat.</p>
+        </div>
+        <div class="shop-toolbar">
+          <div class="filter-list" id="category-filters" aria-label="Filter products"></div>
+          <label class="search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></svg>
+            <input id="product-search" type="search" placeholder="Find your pair" aria-label="Search products" />
+          </label>
+        </div>
+        <div class="product-grid" id="product-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="story-section" id="story">
+        <div class="story-image">
+          <img src="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1200&q=85" alt="A relaxed everyday outfit styled for a walk" loading="lazy" />
+          <span class="story-stamp">GOOD<br />THINGS<br />TAKE YOU<br />PLACES</span>
+        </div>
+        <div class="story-copy">
+          <div class="eyebrow">A LITTLE ABOUT US</div>
+          <h2>Less fuss.<br />More <em>feeling good.</em></h2>
+          <p>We think the best shoes are the ones you forget you're wearing—in the very best way. So we keep things considered, comfortable, and ready for wherever today takes you.</p>
+          <a class="text-link" href="#shop">Get to know your next pair <span aria-hidden="true">↗</span></a>
+          <div class="story-signature">Here’s to happy feet, <span>the sole team</span></div>
+        </div>
+      </section>
+
+      <section class="newsletter">
+        <div class="newsletter-mark">sole<span>.</span></div>
+        <div><div class="eyebrow">GOOD THINGS, OCCASIONALLY</div><h2>A little love for your inbox.</h2><p>New drops, thoughtful notes, and 10% off your first pair.</p></div>
+        <form id="newsletter-form" class="newsletter-form">
+          <label class="sr-only" for="newsletter-email">Your email address</label>
+          <input id="newsletter-email" type="email" placeholder="Your email address" required />
+          <button type="submit" aria-label="Subscribe">↗</button>
+        </form>
+        <p class="newsletter-message" id="newsletter-message" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <a class="wordmark" href="#">sole<span>.</span></a>
+      <p>Made for wherever your day takes you.</p>
+      <span>© <span id="year"></span> Sole Studio</span>
+    </footer>
+
+    <div class="overlay" id="overlay" hidden></div>
+    <aside class="cart-drawer" id="cart-drawer" aria-label="Shopping bag" aria-hidden="true">
+      <div class="drawer-header"><div><div class="eyebrow">YOUR GOOD THINGS</div><h2>Your bag <span id="drawer-count">(0)</span></h2></div><button class="close-button" data-close aria-label="Close bag">×</button></div>
+      <div class="cart-items" id="cart-items"></div>
+      <div class="cart-footer"><div class="cart-subtotal"><span>Subtotal</span><strong id="cart-subtotal">$0.00</strong></div><p>Shipping and any applicable taxes are calculated at checkout.</p><button class="button button-dark checkout-button" id="checkout-button">Continue to checkout <span aria-hidden="true">↗</span></button><span class="no-payment-note">No payment is collected on this demo store.</span></div>
+    </aside>
+
+    <section class="admin-modal" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title" aria-hidden="true">
+      <div class="admin-header"><div><div class="eyebrow">STORE BACK OFFICE</div><h2 id="admin-title">Your products</h2></div><button class="close-button" data-close aria-label="Close back office">×</button></div>
+      <p class="admin-notice">Products are saved in this browser only. To share changes across devices, connect a store database before launch.</p>
+      <div class="admin-layout">
+        <div class="admin-product-list" id="admin-product-list"></div>
+        <form class="product-form" id="product-form">
+          <h3 id="product-form-title">Add a product</h3>
+          <input type="hidden" id="product-id" />
+          <label>Product name<input id="product-name" required maxlength="70" placeholder="e.g. Sunday Slide" /></label>
+          <div class="form-row">
+            <label>Price<input id="product-price" type="number" min="0.01" step="0.01" required placeholder="48.00" /></label>
+            <label>Category<select id="product-category"><option>Slippers</option><option>Shoes</option></select></label>
+          </div>
+          <label>Image URL<input id="product-image" type="url" required placeholder="https://..." /></label>
+          <label>Description<textarea id="product-description" rows="3" maxlength="180" placeholder="What makes this pair special?"></textarea></label>
+          <div class="form-actions"><button class="button button-dark" id="save-product" type="submit">Add product</button><button class="button button-light" id="cancel-edit" type="button" hidden>Cancel</button></div>
+          <p class="form-message" id="admin-message" role="status"></p>
+        </form>
+      </div>
+    </section>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
