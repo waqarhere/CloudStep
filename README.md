@@ -12,6 +12,8 @@ Create a new Netlify site and deploy this folder (or connect its Git repository)
 
 ## Product back office
 
-Select the gear icon in the header to add, edit, or remove products. The catalog and shopping bag are saved in the current browser's `localStorage`. This is suitable for a local preview, but it does not sync products across shoppers or devices and is not an authenticated admin system. For a live store with shared inventory, connect a database and secure admin authentication before launch.
+Select the gear icon in the header and sign in to open the back office. It includes a store overview, order list and status updates, product management, and cart activity. Login stays active for the current browser tab.
 
-The bag supports quantity changes and subtotal calculation. No payment processing or order submission is configured.
+The shopping bag supports quantity changes and subtotal calculation. Customers can place an order with their name, phone number, and delivery address. Orders are stored locally for the back office to review; no payment is collected.
+
+**Static demo limitation:** the login credentials are included in browser JavaScript, and products, carts, and orders are stored in that browser's `localStorage`. This is not secure authentication and does not sync across shoppers, devices, or browsers. Before taking real orders, move credentials to a server-side authentication system and connect shared database storage.

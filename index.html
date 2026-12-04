@@ -120,27 +120,49 @@
     <aside class="cart-drawer" id="cart-drawer" aria-label="Shopping bag" aria-hidden="true">
       <div class="drawer-header"><div><div class="eyebrow">YOUR GOOD THINGS</div><h2>Your bag <span id="drawer-count">(0)</span></h2></div><button class="close-button" data-close aria-label="Close bag">×</button></div>
       <div class="cart-items" id="cart-items"></div>
-      <div class="cart-footer"><div class="cart-subtotal"><span>Subtotal</span><strong id="cart-subtotal">$0.00</strong></div><p>Shipping and any applicable taxes are calculated at checkout.</p><button class="button button-dark checkout-button" id="checkout-button">Continue to checkout <span aria-hidden="true">↗</span></button><span class="no-payment-note">No payment is collected on this demo store.</span></div>
+      <div class="cart-footer" id="cart-footer">
+        <div class="cart-subtotal"><span>Subtotal</span><strong id="cart-subtotal">$0.00</strong></div>
+        <p>Delivery details are collected next. No payment is taken online.</p>
+        <button class="button button-dark checkout-button" id="checkout-button" type="button">Place an order <span aria-hidden="true">↗</span></button>
+        <span class="no-payment-note">The store will contact you to confirm your order.</span>
+      </div>
+      <form class="checkout-form" id="checkout-form" hidden>
+        <div class="checkout-form-heading"><button class="back-button" id="checkout-back" type="button">← Back to bag</button><h3>Where should we send it?</h3><p>Your order is confirmed by the store—no online payment.</p></div>
+        <label>Full name<input id="customer-name" name="name" autocomplete="name" required maxlength="80" placeholder="Your name" /></label>
+        <label>Phone number<input id="customer-phone" name="tel" type="tel" autocomplete="tel" required maxlength="32" placeholder="Your contact number" /></label>
+        <label>Delivery address<textarea id="customer-address" name="address" autocomplete="street-address" rows="3" required maxlength="240" placeholder="Street, city, and any delivery details"></textarea></label>
+        <label>Order note <span class="optional-label">optional</span><textarea id="customer-note" name="note" rows="2" maxlength="180" placeholder="Anything else we should know?"></textarea></label>
+        <button class="button button-dark checkout-button" type="submit">Confirm order <span aria-hidden="true">↗</span></button>
+      </form>
+      <div class="checkout-success" id="checkout-success" hidden aria-live="polite"></div>
     </aside>
 
     <section class="admin-modal" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title" aria-hidden="true">
-      <div class="admin-header"><div><div class="eyebrow">STORE BACK OFFICE</div><h2 id="admin-title">Your products</h2></div><button class="close-button" data-close aria-label="Close back office">×</button></div>
-      <p class="admin-notice">Products are saved in this browser only. To share changes across devices, connect a store database before launch.</p>
-      <div class="admin-layout">
-        <div class="admin-product-list" id="admin-product-list"></div>
-        <form class="product-form" id="product-form">
-          <h3 id="product-form-title">Add a product</h3>
-          <input type="hidden" id="product-id" />
-          <label>Product name<input id="product-name" required maxlength="70" placeholder="e.g. Sunday Slide" /></label>
-          <div class="form-row">
-            <label>Price<input id="product-price" type="number" min="0.01" step="0.01" required placeholder="48.00" /></label>
-            <label>Category<select id="product-category"><option>Slippers</option><option>Shoes</option></select></label>
-          </div>
-          <label>Image URL<input id="product-image" type="url" required placeholder="https://..." /></label>
-          <label>Description<textarea id="product-description" rows="3" maxlength="180" placeholder="What makes this pair special?"></textarea></label>
-          <div class="form-actions"><button class="button button-dark" id="save-product" type="submit">Add product</button><button class="button button-light" id="cancel-edit" type="button" hidden>Cancel</button></div>
-          <p class="form-message" id="admin-message" role="status"></p>
+      <div class="admin-header"><div><div class="eyebrow">SOLE STUDIO · BACK OFFICE</div><h2 id="admin-title">Welcome back</h2></div><button class="close-button" data-close aria-label="Close back office">×</button></div>
+      <div class="admin-login" id="admin-login-panel">
+        <div class="login-icon">✳</div>
+        <h3>Sign in to your store</h3>
+        <p>Manage products, follow orders, and see what's happening in your shop.</p>
+        <form id="admin-login-form">
+          <label>Username<input id="admin-username" name="username" autocomplete="username" required /></label>
+          <label>Password<input id="admin-password" name="password" type="password" autocomplete="current-password" required /></label>
+          <button class="button button-dark" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+          <p class="login-message" id="login-message" role="alert"></p>
         </form>
+        <p class="admin-security-note">Demo login only: this static site cannot securely protect credentials or sync store data.</p>
+      </div>
+      <div class="admin-dashboard" id="admin-dashboard" hidden>
+        <div class="admin-dashboard-top">
+          <p class="admin-notice">Demo back office · Products, carts, and orders are saved in this browser only.</p>
+          <button class="logout-button" id="admin-logout" type="button">Sign out</button>
+        </div>
+        <nav class="admin-tabs" aria-label="Back office sections">
+          <button class="admin-tab active" data-admin-tab="overview" type="button">Overview</button>
+          <button class="admin-tab" data-admin-tab="orders" type="button">Orders <span id="order-tab-count">0</span></button>
+          <button class="admin-tab" data-admin-tab="products" type="button">Products</button>
+          <button class="admin-tab" data-admin-tab="activity" type="button">Cart activity</button>
+        </nav>
+        <div class="admin-panel-content" id="admin-panel-content"></div>
       </div>
     </section>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
