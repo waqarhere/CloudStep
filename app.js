@@ -1,570 +1,833 @@
-const STORAGE_KEYS = {
-  products: "sole-studio-products",
-  cart: "sole-studio-cart",
-  orders: "sole-studio-orders",
-  activity: "sole-studio-cart-activity",
-};
-const ADMIN_CREDENTIALS = { username: "Waqar", password: "Waq!@#$%^&*()" };
-const ORDER_STATUSES = ["New", "Confirmed", "Shipped", "Delivered", "Cancelled"];
+const cfg = window.SUPABASE_CONFIG || {};
+if (!cfg.url || !cfg.anonKey) {
+  console.error("Missing SUPABASE_CONFIG in config.js");
+}
 
-const initialProducts = [
-  {
-    id: "sunday-slide",
-    name: "Sunday Slide",
-    category: "Slippers",
-    price: 42,
-    description: "Soft steps, slow mornings.",
-    image: "https://images.unsplash.com/photo-1603487742131-4160ec999306?auto=format&fit=crop&w=900&q=80",
-    tag: "BESTSELLER",
-  },
-  {
-    id: "everywhere-sandal",
-    name: "Everywhere Sandal",
-    category: "Shoes",
-    price: 58,
-    description: "A little walk, a long way.",
-    image: "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=900&q=80",
-    tag: "EVERYDAY FAVOURITE",
-  },
-  {
-    id: "cloud-nine",
-    name: "Cloud Nine",
-    category: "Slippers",
-    price: 36,
-    description: "The just-one-more-minute pair.",
-    image: "https://images.unsplash.com/photo-1608256246200-53e635b5b65f?auto=format&fit=crop&w=900&q=80",
-    tag: "SOFT & EASY",
-  },
-  {
-    id: "weekend-walk",
-    name: "Weekend Walk",
-    category: "Shoes",
-    price: 64,
-    description: "Ready when you are.",
-    image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=80",
-    tag: "NEW ARRIVAL",
-  },
-];
+const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+const BUCKET = cfg.bucket || "product-media";
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const CART_KEY = "cloudstep_cart_v1";
 
-const readStored = (key, fallback) => {
-  try {
-    const stored = localStorage.getItem(key);
-    return stored ? JSON.parse(stored) : fallback;
-  } catch (error) {
-    console.error(`Unable to read ${key} from local storage.`, error);
-    return fallback;
-  }
+const state = {
+  user: null,
+  isAdmin: false,
+  authMode: "signin",
+  categories: [],
+  products: [],
+  activeCategory: "all",
+  search: "",
+  sort: "featured",
+  cart: loadCart(),
+  activeProduct: null,
+  selectedSize: "EU 42",
+  adminOrders: [],
 };
 
-let products = readStored(STORAGE_KEYS.products, initialProducts);
-let cart = readStored(STORAGE_KEYS.cart, []);
-let orders = readStored(STORAGE_KEYS.orders, []);
-let cartActivity = readStored(STORAGE_KEYS.activity, []);
-let activeCategory = "All pairs";
-let searchTerm = "";
-let activeAdminTab = "overview";
-let isAdminAuthenticated = sessionStorage.getItem("sole-studio-admin-auth") === "true";
-let toastTimer;
+const $ = (id) => document.getElementById(id);
 
-const $ = (selector) => document.querySelector(selector);
-const productGrid = $("#product-grid");
-const cartDrawer = $("#cart-drawer");
-const adminModal = $("#admin-modal");
-const overlay = $("#overlay");
-const money = (amount) => `$${Number(amount).toFixed(2)}`;
-const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (character) => ({
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-}[character]));
-
-function saveToStorage(key, value) {
+function loadCart() {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch (error) {
-    console.error(`Unable to save ${key} to local storage.`, error);
-    showToast("Changes could not be saved in this browser.");
-    return false;
+    return JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+  } catch {
+    return [];
   }
-}
-
-function showToast(message) {
-  const toast = $("#toast");
-  toast.textContent = message;
-  toast.classList.add("show");
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2600);
-}
-
-function renderFilters() {
-  const categories = ["All pairs", "Slippers", "Shoes"];
-  $("#category-filters").innerHTML = categories.map((category) => `
-    <button class="filter-button ${activeCategory === category ? "active" : ""}" data-category="${category}" type="button">${category}</button>
-  `).join("");
-}
-
-function renderProducts() {
-  const filtered = products.filter((product) => {
-    const matchesCategory = activeCategory === "All pairs" || product.category === activeCategory;
-    const matchesSearch = `${product.name} ${product.category} ${product.description || ""}`.toLowerCase().includes(searchTerm);
-    return matchesCategory && matchesSearch;
-  });
-  if (!filtered.length) {
-    productGrid.innerHTML = '<p class="empty-products">No pairs found. Try another search or add something from the back office.</p>';
-    return;
-  }
-  productGrid.innerHTML = filtered.map((product) => `
-    <article class="product-card">
-      <div class="product-image-wrap">
-        <img class="product-image" src="${escapeHTML(product.image)}" alt="${escapeHTML(product.name)}" loading="lazy" />
-        ${product.tag ? `<span class="product-tag">${escapeHTML(product.tag)}</span>` : ""}
-        <button class="quick-add" data-add-to-cart="${escapeHTML(product.id)}" aria-label="Add ${escapeHTML(product.name)} to bag" type="button">+</button>
-      </div>
-      <div class="product-info">
-        <div><h3>${escapeHTML(product.name)}</h3><p>${escapeHTML(product.description || product.category)}</p></div>
-        <span class="product-price">${money(product.price)}</span>
-      </div>
-    </article>
-  `).join("");
 }
 
 function saveCart() {
-  saveToStorage(STORAGE_KEYS.cart, cart);
+  localStorage.setItem(CART_KEY, JSON.stringify(state.cart));
   renderCart();
-  refreshAdminPanel();
 }
 
-function logCartActivity(action, productName, quantity) {
-  cartActivity.unshift({
-    action,
-    productName,
-    quantity,
-    createdAt: new Date().toISOString(),
-  });
-  cartActivity = cartActivity.slice(0, 100);
-  saveToStorage(STORAGE_KEYS.activity, cartActivity);
+function toast(msg, isError = false) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.className = `toast ${isError ? "toast-error" : ""}`;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add("hidden"), 3400);
 }
 
-function addToCart(productId) {
-  const product = products.find((item) => item.id === productId);
-  if (!product) return;
-  const existing = cart.find((item) => item.productId === productId);
-  if (existing) existing.quantity += 1;
-  else cart.push({ productId, quantity: 1 });
-  logCartActivity("Added to bag", product.name, 1);
-  saveCart();
-  showToast(`${product.name} added to your bag.`);
+function slugify(str) {
+  return String(str || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 }
 
-function changeQuantity(productId, change) {
-  const item = cart.find((entry) => entry.productId === productId);
-  if (!item) return;
-  const product = products.find((entry) => entry.id === productId);
-  item.quantity += change;
-  if (product) {
-    const action = change > 0 ? "Added to bag" : item.quantity > 0 ? "Bag quantity changed" : "Removed from bag";
-    logCartActivity(action, product.name, Math.max(item.quantity, 0));
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function money(val) {
+  return `$${Number(val || 0).toFixed(2)}`;
+}
+
+// --- Auth & Session ---
+async function refreshSession() {
+  const { data: { session } } = await sb.auth.getSession();
+  state.user = session?.user ?? null;
+  state.isAdmin = false;
+
+  if (state.user) {
+    const { data: profile } = await sb
+      .from("profiles")
+      .select("role")
+      .eq("id", state.user.id)
+      .maybeSingle();
+    state.isAdmin = profile?.role === "admin";
   }
-  cart = cart.filter((entry) => entry.quantity > 0 && products.some((product) => product.id === entry.productId));
+
+  renderAuthUI();
+}
+
+function renderAuthUI() {
+  const accBtn = $("account-open");
+  const adminBtn = $("admin-open");
+
+  if (state.user) {
+    accBtn.textContent = "My orders";
+    $("auth-panel").classList.add("hidden");
+    $("orders-panel").classList.remove("hidden");
+    $("account-email").textContent = state.user.email;
+    loadMyOrders();
+  } else {
+    accBtn.textContent = "Sign in";
+    $("auth-panel").classList.remove("hidden");
+    $("orders-panel").classList.add("hidden");
+    $("my-orders-list").innerHTML = "";
+  }
+
+  adminBtn.classList.toggle("hidden", !state.isAdmin);
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  const email = $("auth-email").value.trim();
+  const password = $("auth-password").value;
+
+  const res = state.authMode === "signup"
+    ? await sb.auth.signUp({ email, password })
+    : await sb.auth.signInWithPassword({ email, password });
+
+  if (res.error) {
+    toast(res.error.message, true);
+    return;
+  }
+
+  toast(state.authMode === "signup" ? "Account created. Check email if confirmation is enabled." : "Signed in.");
+  $("auth-form").reset();
+  await refreshSession();
+  if (state.user) $("account-modal").close();
+}
+
+// --- Catalog ---
+async function loadCategories() {
+  const { data, error } = await sb
+    .from("categories")
+    .select("id, name, slug, sort_order")
+    .order("sort_order", { ascending: true });
+
+  if (error) {
+    toast(error.message, true);
+    return;
+  }
+  state.categories = data || [];
+  renderCategoryPills();
+  renderAdminCategoryOptions();
+}
+
+async function loadProducts() {
+  const { data, error } = await sb
+    .from("products")
+    .select(`
+      id, name, price, description, tag, avg_rating, review_count, category_id, created_at,
+      categories(name, slug),
+      product_images(id, image_url, sort_order)
+    `)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    toast(error.message, true);
+    return;
+  }
+
+  state.products = (data || []).map((p) => ({
+    ...p,
+    images: (p.product_images || [])
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((img) => img.image_url),
+  }));
+
+  renderProducts();
+}
+
+function renderCategoryPills() {
+  const wrap = $("category-pills");
+  const pills = [
+    `<button class="pill ${state.activeCategory === "all" ? "active" : ""}" data-cat="all" type="button">All</button>`,
+    ...state.categories.map(
+      (c) => `<button class="pill ${state.activeCategory === c.id ? "active" : ""}" data-cat="${c.id}" type="button">${escapeHtml(c.name)}</button>`
+    ),
+  ];
+  wrap.innerHTML = pills.join("");
+  wrap.querySelectorAll("[data-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activeCategory = btn.dataset.cat;
+      renderCategoryPills();
+      renderProducts();
+    });
+  });
+}
+
+function getFilteredProducts() {
+  let list = state.products.slice();
+  if (state.activeCategory !== "all") {
+    list = list.filter((p) => p.category_id === state.activeCategory);
+  }
+  if (state.search.trim()) {
+    const q = state.search.toLowerCase();
+    list = list.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        (p.categories?.name || "").toLowerCase().includes(q)
+    );
+  }
+
+  if (state.sort === "price-asc") list.sort((a, b) => a.price - b.price);
+  else if (state.sort === "price-desc") list.sort((a, b) => b.price - a.price);
+  else if (state.sort === "rating-desc") list.sort((a, b) => (b.avg_rating || 0) - (a.avg_rating || 0));
+
+  return list;
+}
+
+function renderProducts() {
+  const grid = $("product-grid");
+  const items = getFilteredProducts();
+
+  if (!items.length) {
+    grid.innerHTML = `<p class="muted">No products match your filter.</p>`;
+    return;
+  }
+
+  grid.innerHTML = items
+    .map((p) => {
+      const cover = p.images[0] || "";
+      return `
+        <article class="card" data-open-product="${p.id}">
+          <div class="card-media">
+            ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(p.name)}" loading="lazy" />` : `<div class="placeholder">No image</div>`}
+            ${p.tag ? `<span class="tag">${escapeHtml(p.tag)}</span>` : ""}
+          </div>
+          <div class="card-body">
+            <div class="row-between">
+              <span class="muted small">${escapeHtml(p.categories?.name || "Footwear")}</span>
+              <span class="small">★ ${Number(p.avg_rating || 0).toFixed(1)} (${p.review_count || 0})</span>
+            </div>
+            <h3>${escapeHtml(p.name)}</h3>
+            <div class="row-between">
+              <strong>${money(p.price)}</strong>
+              <button class="btn btn-sm btn-primary" data-quick-add="${p.id}" type="button">Add</button>
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+
+  grid.querySelectorAll("[data-open-product]").forEach((card) => {
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("[data-quick-add]")) return;
+      openProductDetail(card.dataset.openProduct);
+    });
+  });
+
+  grid.querySelectorAll("[data-quick-add]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const prod = state.products.find((x) => x.id === btn.dataset.quickAdd);
+      if (prod) addToCart(prod, "EU 42");
+    });
+  });
+}
+
+// --- Detail Modal, Cursor Zoom & Reviews ---
+async function openProductDetail(productId) {
+  const prod = state.products.find((x) => x.id === productId);
+  if (!prod) return;
+  state.activeProduct = prod;
+
+  $("detail-title").textContent = prod.name;
+  $("detail-price").textContent = money(prod.price);
+  $("detail-desc").textContent = prod.description;
+  $("detail-rating").textContent = `★ ${Number(prod.avg_rating || 0).toFixed(2)} (${prod.review_count || 0} reviews)`;
+
+  const imgs = prod.images.length ? prod.images : [""];
+  setDetailImage(imgs[0]);
+
+  const thumbs = $("detail-thumbs");
+  thumbs.innerHTML = imgs
+    .map(
+      (url, i) =>
+        `<button type="button" class="thumb ${i === 0 ? "active" : ""}" data-src="${escapeHtml(url)}">
+          ${url ? `<img src="${escapeHtml(url)}" alt="Thumbnail ${i + 1}" />` : ""}
+        </button>`
+    )
+    .join("");
+
+  thumbs.querySelectorAll(".thumb").forEach((t) => {
+    t.addEventListener("click", () => {
+      thumbs.querySelectorAll(".thumb").forEach((x) => x.classList.remove("active"));
+      t.classList.add("active");
+      setDetailImage(t.dataset.src);
+    });
+  });
+
+  await loadReviews(prod.id);
+  $("product-modal").showModal();
+}
+
+function setDetailImage(url) {
+  const img = $("detail-main-img");
+  img.src = url || "";
+  img.alt = state.activeProduct?.name || "Product";
+}
+
+function initZoomStage() {
+  const stage = $("zoom-stage");
+  stage.addEventListener("mousemove", (e) => {
+    const rect = stage.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    stage.style.setProperty("--zx", `${x}%`);
+    stage.style.setProperty("--zy", `${y}%`);
+    stage.style.setProperty("--zoom", "2.2");
+  });
+  stage.addEventListener("mouseleave", () => {
+    stage.style.setProperty("--zoom", "1");
+    stage.style.setProperty("--zx", "50%");
+    stage.style.setProperty("--zy", "50%");
+  });
+}
+
+async function loadReviews(productId) {
+  const { data, error } = await sb
+    .from("reviews")
+    .select("id, rating, comment, created_at, user_id")
+    .eq("product_id", productId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    $("reviews-list").innerHTML = `<p class="muted small">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  if (!data?.length) {
+    $("reviews-list").innerHTML = `<p class="muted small">No reviews yet. Be the first to review.</p>`;
+    return;
+  }
+
+  $("reviews-list").innerHTML = data
+    .map(
+      (r) => `
+        <div class="review-item">
+          <div class="row-between">
+            <strong>${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</strong>
+            <span class="muted small">${new Date(r.created_at).toLocaleDateString()}</span>
+          </div>
+          <p class="small">${escapeHtml(r.comment)}</p>
+        </div>
+      `
+    )
+    .join("");
+}
+
+async function handleReviewSubmit(e) {
+  e.preventDefault();
+  if (!state.user) {
+    toast("Please sign in to submit a review.", true);
+    $("account-modal").showModal();
+    return;
+  }
+  if (!state.activeProduct) return;
+
+  const rating = Number($("review-rating").value);
+  const comment = $("review-comment").value.trim();
+
+  const { error } = await sb.from("reviews").upsert(
+    {
+      product_id: state.activeProduct.id,
+      user_id: state.user.id,
+      rating,
+      comment,
+    },
+    { onConflict: "product_id,user_id" }
+  );
+
+  if (error) {
+    toast(error.message, true);
+    return;
+  }
+
+  $("review-form").reset();
+  toast("Review saved.");
+  await loadProducts();
+  const updated = state.products.find((p) => p.id === state.activeProduct.id);
+  if (updated) {
+    state.activeProduct = updated;
+    $("detail-rating").textContent = `★ ${Number(updated.avg_rating || 0).toFixed(2)} (${updated.review_count || 0} reviews)`;
+  }
+  await loadReviews(state.activeProduct.id);
+}
+
+// --- Cart & Orders ---
+function addToCart(product, size) {
+  const existing = state.cart.find((i) => i.id === product.id && i.size === size);
+  if (existing) existing.qty += 1;
+  else {
+    state.cart.push({
+      id: product.id,
+      name: product.name,
+      price: Number(product.price),
+      image: product.images?.[0] || "",
+      size,
+      qty: 1,
+    });
+  }
   saveCart();
+  toast(`Added ${product.name} (${size})`);
 }
 
 function renderCart() {
-  cart = cart.filter((item) => products.some((product) => product.id === item.productId));
-  const count = cart.reduce((total, item) => total + item.quantity, 0);
-  const subtotal = cart.reduce((total, item) => {
-    const product = products.find((entry) => entry.id === item.productId);
-    return total + (product ? product.price * item.quantity : 0);
-  }, 0);
-  $("#cart-count").textContent = count;
-  $("#drawer-count").textContent = `(${count})`;
-  $("#cart-subtotal").textContent = money(subtotal);
-  $("#checkout-button").disabled = count === 0;
-  $("#cart-footer").hidden = count === 0;
-  $("#cart-items").innerHTML = cart.length ? cart.map((item) => {
-    const product = products.find((entry) => entry.id === item.productId);
-    return `
-      <article class="cart-item">
-        <img src="${escapeHTML(product.image)}" alt="" />
-        <div><h3>${escapeHTML(product.name)}</h3><p>${money(product.price)}</p>
-          <div class="quantity-control">
-            <button type="button" data-quantity="${escapeHTML(product.id)}" data-change="-1" aria-label="Remove one ${escapeHTML(product.name)}">−</button>
-            <span>${item.quantity}</span>
-            <button type="button" data-quantity="${escapeHTML(product.id)}" data-change="1" aria-label="Add one ${escapeHTML(product.name)}">+</button>
-          </div>
-        </div>
-        <span class="cart-line-price">${money(product.price * item.quantity)}</span>
-      </article>
-    `;
-  }).join("") : '<p class="cart-empty">Your bag is taking a little breather.<br />Find a pair you love and pop it in.</p>';
-}
+  const count = state.cart.reduce((s, i) => s + i.qty, 0);
+  const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
 
-function syncPanels() {
-  const isOpen = cartDrawer.classList.contains("open") || adminModal.classList.contains("open");
-  overlay.hidden = !isOpen;
-  document.body.style.overflow = isOpen ? "hidden" : "";
-  cartDrawer.setAttribute("aria-hidden", String(!cartDrawer.classList.contains("open")));
-  adminModal.setAttribute("aria-hidden", String(!adminModal.classList.contains("open")));
-}
+  $("cart-count").textContent = String(count);
+  $("cart-subtotal").textContent = money(subtotal);
 
-function openCart() {
-  adminModal.classList.remove("open");
-  cartDrawer.classList.add("open");
-  $("#checkout-form").hidden = true;
-  $("#checkout-success").hidden = true;
-  $("#cart-footer").hidden = cart.length === 0;
-  syncPanels();
-  $("#cart-open").setAttribute("aria-expanded", "true");
-}
-
-function openAdmin() {
-  cartDrawer.classList.remove("open");
-  adminModal.classList.add("open");
-  renderAdminDashboard();
-  syncPanels();
-  $("#admin-open").setAttribute("aria-expanded", "true");
-  window.setTimeout(() => {
-    (isAdminAuthenticated ? $(".admin-tab.active") : $("#admin-username")).focus();
-  }, 50);
-}
-
-function closePanels() {
-  cartDrawer.classList.remove("open");
-  adminModal.classList.remove("open");
-  syncPanels();
-  $("#cart-open").setAttribute("aria-expanded", "false");
-  $("#admin-open").setAttribute("aria-expanded", "false");
-}
-
-function renderAdminDashboard() {
-  const loginPanel = $("#admin-login-panel");
-  const dashboard = $("#admin-dashboard");
-  loginPanel.hidden = isAdminAuthenticated;
-  dashboard.hidden = !isAdminAuthenticated;
-  $("#admin-title").textContent = isAdminAuthenticated ? "Your store" : "Welcome back";
-  if (isAdminAuthenticated) renderAdminPanel();
-}
-
-function renderAdminPanel() {
-  if (!isAdminAuthenticated) return;
-  const content = $("#admin-panel-content");
-  const panels = {
-    overview: renderOverviewPanel,
-    orders: renderOrdersPanel,
-    products: renderProductsPanel,
-    activity: renderActivityPanel,
-  };
-  $("#order-tab-count").textContent = orders.length;
-  document.querySelectorAll("[data-admin-tab]").forEach((tab) => {
-    tab.classList.toggle("active", tab.dataset.adminTab === activeAdminTab);
-    tab.setAttribute("aria-current", tab.dataset.adminTab === activeAdminTab ? "page" : "false");
-  });
-  content.innerHTML = (panels[activeAdminTab] || panels.overview)();
-}
-
-function refreshAdminPanel() {
-  if (isAdminAuthenticated && !$("#admin-dashboard").hidden) renderAdminPanel();
-}
-
-function formatDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
-}
-
-function renderOverviewPanel() {
-  const revenue = orders.reduce((total, order) => total + Number(order.total || 0), 0);
-  const recentOrders = orders.slice(0, 4);
-  return `
-    <div class="admin-stats">
-      <article class="admin-stat"><span>Products</span><strong>${products.length}</strong><small>Pairs in your store</small></article>
-      <article class="admin-stat"><span>Orders</span><strong>${orders.length}</strong><small>${orders.filter((order) => order.status === "New").length} need your attention</small></article>
-      <article class="admin-stat"><span>Order value</span><strong>${money(revenue)}</strong><small>Across all placed orders</small></article>
-      <article class="admin-stat"><span>Current bag</span><strong>${cart.reduce((sum, item) => sum + item.quantity, 0)}</strong><small>Items in this browser</small></article>
-    </div>
-    <section class="admin-content-card">
-      <div class="admin-section-heading"><div><span class="eyebrow">LATEST ACTIVITY</span><h3>Recent orders</h3></div><button class="admin-inline-link" data-admin-tab="orders" type="button">View all ↗</button></div>
-      ${recentOrders.length ? `<div class="overview-order-list">${recentOrders.map((order) => `
-        <div class="overview-order"><div><strong>${escapeHTML(order.customer.name)}</strong><span>${escapeHTML(order.id)} · ${formatDate(order.createdAt)}</span></div><span class="order-status status-${escapeHTML(order.status.toLowerCase())}">${escapeHTML(order.status)}</span><strong>${money(order.total)}</strong></div>
-      `).join("")}</div>` : '<p class="admin-empty">No orders yet. Orders placed from the storefront will show up here.</p>'}
-    </section>
-  `;
-}
-
-function renderOrdersPanel() {
-  if (!orders.length) return '<div class="admin-content-card"><p class="admin-empty">No orders yet. When a customer places an order, you can review their delivery details and update its status here.</p></div>';
-  return `<div class="admin-order-list">${orders.map((order) => `
-    <article class="admin-order-card">
-      <div class="admin-order-heading">
-        <div><span class="eyebrow">${escapeHTML(order.id)} · ${formatDate(order.createdAt)}</span><h3>${escapeHTML(order.customer.name)}</h3></div>
-        <label class="status-control">Status<select data-order-status="${escapeHTML(order.id)}">${ORDER_STATUSES.map((status) => `<option ${order.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></label>
-      </div>
-      <div class="order-customer-details"><span><strong>Phone</strong>${escapeHTML(order.customer.phone)}</span><span><strong>Delivery address</strong>${escapeHTML(order.customer.address)}</span>${order.customer.note ? `<span><strong>Note</strong>${escapeHTML(order.customer.note)}</span>` : ""}</div>
-      <div class="order-line-list">${order.items.map((item) => `<div><span>${escapeHTML(item.name)} × ${item.quantity}</span><strong>${money(item.price * item.quantity)}</strong></div>`).join("")}</div>
-      <div class="admin-order-total"><span>${order.items.reduce((sum, item) => sum + item.quantity, 0)} item(s) · No online payment</span><strong>Total ${money(order.total)}</strong></div>
-    </article>
-  `).join("")}</div>`;
-}
-
-function renderProductsPanel() {
-  return `
-    <div class="admin-layout">
-      <section class="admin-content-card"><div class="admin-section-heading"><div><span class="eyebrow">YOUR CATALOG</span><h3>Products <span class="small-count">${products.length}</span></h3></div></div>
-        <div class="admin-product-list">${products.length ? products.map((product) => `
-          <article class="admin-product">
-            <img src="${escapeHTML(product.image)}" alt="" />
-            <div><strong>${escapeHTML(product.name)}</strong><span>${escapeHTML(product.category)} · ${money(product.price)}</span></div>
-            <div class="admin-product-actions"><button type="button" data-edit-product="${escapeHTML(product.id)}">Edit</button><button type="button" class="delete-product" data-delete-product="${escapeHTML(product.id)}">Delete</button></div>
-          </article>
-        `).join("") : '<p class="admin-empty">No products yet. Add your first pair.</p>'}</div>
-      </section>
-      <form class="product-form" id="product-form">
-        <h3 id="product-form-title">Add a product</h3>
-        <input type="hidden" id="product-id" />
-        <label>Product name<input id="product-name" required maxlength="70" placeholder="e.g. Sunday Slide" /></label>
-        <div class="form-row"><label>Price<input id="product-price" type="number" min="0.01" step="0.01" required placeholder="48.00" /></label><label>Category<select id="product-category"><option>Slippers</option><option>Shoes</option></select></label></div>
-        <label>Image URL<input id="product-image" type="url" required placeholder="https://..." /></label>
-        <label>Description<textarea id="product-description" rows="3" maxlength="180" placeholder="What makes this pair special?"></textarea></label>
-        <div class="form-actions"><button class="button button-dark" id="save-product" type="submit">Add product</button><button class="button button-light" id="cancel-edit" type="button" hidden>Cancel</button></div>
-        <p class="form-message" id="admin-message" role="status"></p>
-      </form>
-    </div>
-  `;
-}
-
-function renderActivityPanel() {
-  const currentCart = cart.map((item) => {
-    const product = products.find((entry) => entry.id === item.productId);
-    return product ? `<div class="activity-cart-item"><span>${escapeHTML(product.name)} × ${item.quantity}</span><strong>${money(product.price * item.quantity)}</strong></div>` : "";
-  }).join("");
-  return `
-    <section class="admin-content-card active-cart-card"><div class="admin-section-heading"><div><span class="eyebrow">RIGHT NOW</span><h3>Current shopping bag</h3></div><span class="activity-live"><i></i> This browser</span></div>
-      ${currentCart ? `<div class="activity-cart-list">${currentCart}</div><div class="admin-order-total"><span>${cart.reduce((sum, item) => sum + item.quantity, 0)} item(s)</span><strong>${money(cart.reduce((sum, item) => { const product = products.find((entry) => entry.id === item.productId); return sum + (product ? product.price * item.quantity : 0); }, 0))}</strong></div>` : '<p class="admin-empty">The current bag is empty. Add a product from the store to see it here.</p>'}
-    </section>
-    <section class="admin-content-card"><div class="admin-section-heading"><div><span class="eyebrow">RECENT EVENTS</span><h3>Cart activity</h3></div></div>
-      ${cartActivity.length ? `<div class="activity-event-list">${cartActivity.slice(0, 30).map((activity) => `<div class="activity-event"><span class="activity-event-icon">${activity.action === "Added to bag" ? "+" : "↗"}</span><div><strong>${escapeHTML(activity.action)} · ${escapeHTML(activity.productName)}</strong><span>${formatDate(activity.createdAt)}</span></div><span class="activity-quantity">${activity.quantity ? `Qty ${activity.quantity}` : ""}</span></div>`).join("")}</div>` : '<p class="admin-empty">Bag additions and changes will appear here.</p>'}
-    </section>
-  `;
-}
-
-function handleAdminLogin(event) {
-  event.preventDefault();
-  const username = $("#admin-username").value.trim();
-  const password = $("#admin-password").value;
-  if (username.toLowerCase() !== ADMIN_CREDENTIALS.username.toLowerCase() || password !== ADMIN_CREDENTIALS.password) {
-    $("#login-message").textContent = "That username or password didn't match. Please try again.";
-    $("#admin-password").value = "";
-    $("#admin-password").focus();
+  if (!state.cart.length) {
+    $("cart-items").innerHTML = `<p class="muted">Your bag is empty.</p>`;
     return;
   }
-  isAdminAuthenticated = true;
-  sessionStorage.setItem("sole-studio-admin-auth", "true");
-  $("#admin-login-form").reset();
-  $("#login-message").textContent = "";
-  activeAdminTab = "overview";
-  renderAdminDashboard();
-  $(".admin-tab.active").focus();
+
+  $("cart-items").innerHTML = state.cart
+    .map(
+      (item, idx) => `
+        <div class="cart-row">
+          <div>
+            <strong>${escapeHtml(item.name)}</strong>
+            <div class="muted small">${escapeHtml(item.size)} · ${money(item.price)}</div>
+          </div>
+          <div class="row-gap">
+            <button class="icon-btn" data-qty="${idx}:-1" type="button">−</button>
+            <span>${item.qty}</span>
+            <button class="icon-btn" data-qty="${idx}:1" type="button">+</button>
+          </div>
+        </div>
+      `
+    )
+    .join("");
+
+  $("cart-items").querySelectorAll("[data-qty]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const [idxStr, deltaStr] = btn.dataset.qty.split(":");
+      const idx = Number(idxStr);
+      const nextQty = (state.cart[idx]?.qty || 0) + Number(deltaStr);
+      if (nextQty <= 0) state.cart.splice(idx, 1);
+      else state.cart[idx].qty = nextQty;
+      saveCart();
+    });
+  });
 }
 
-function handleCheckout(event) {
-  event.preventDefault();
-  if (!cart.length) return;
-  const items = cart.map((item) => {
-    const product = products.find((entry) => entry.id === item.productId);
-    return product ? { productId: product.id, name: product.name, price: product.price, quantity: item.quantity } : null;
-  }).filter(Boolean);
-  if (!items.length) return;
-  const order = {
-    id: `SOLE-${Date.now().toString().slice(-8)}`,
-    createdAt: new Date().toISOString(),
-    status: "New",
-    customer: {
-      name: $("#customer-name").value.trim(),
-      phone: $("#customer-phone").value.trim(),
-      address: $("#customer-address").value.trim(),
-      note: $("#customer-note").value.trim(),
-    },
-    items,
-    total: items.reduce((total, item) => total + item.price * item.quantity, 0),
-  };
-  const nextOrders = [order, ...orders];
-  if (!saveToStorage(STORAGE_KEYS.orders, nextOrders)) return;
-  orders = nextOrders;
-  if (!saveToStorage(STORAGE_KEYS.cart, [])) {
-    showToast("Your order was saved, but the bag could not be cleared. Please contact the store before ordering again.");
+async function handleCheckout(e) {
+  e.preventDefault();
+  if (!state.user) {
+    toast("Sign in first so your order links to your account.", true);
+    $("account-modal").showModal();
+    return;
   }
-  cart = [];
-  $("#checkout-form").reset();
-  $("#checkout-form").hidden = true;
-  $("#checkout-success").innerHTML = `<span class="success-check">✓</span><span class="eyebrow">ORDER RECEIVED</span><h3>Thank you, ${escapeHTML(order.customer.name)}.</h3><p>Your reference is <strong>${escapeHTML(order.id)}</strong>. The store will contact you to confirm delivery and payment.</p><button class="button button-dark" data-close type="button">Back to the store</button>`;
-  $("#checkout-success").hidden = false;
-  renderCart();
-  refreshAdminPanel();
+  if (!state.cart.length) {
+    toast("Your bag is empty.", true);
+    return;
+  }
+
+  const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const { error } = await sb.from("orders").insert({
+    user_id: state.user.id,
+    customer_name: $("checkout-name").value.trim(),
+    phone: $("checkout-phone").value.trim(),
+    address: $("checkout-address").value.trim(),
+    note: $("checkout-note").value.trim(),
+    status: "New",
+    items: state.cart,
+    total,
+  });
+
+  if (error) {
+    toast(error.message, true);
+    return;
+  }
+
+  state.cart = [];
+  saveCart();
+  $("checkout-form").reset();
+  $("cart-drawer").classList.add("hidden");
+  toast("Order placed!");
+  await loadMyOrders();
 }
 
-function updateOrderStatus(orderId, status) {
-  if (!ORDER_STATUSES.includes(status)) return;
-  const nextOrders = orders.map((order) => order.id === orderId ? { ...order, status } : order);
-  if (!saveToStorage(STORAGE_KEYS.orders, nextOrders)) return;
-  orders = nextOrders;
-  renderAdminPanel();
-  showToast(`Order status updated to ${status.toLowerCase()}.`);
+async function loadMyOrders() {
+  if (!state.user) return;
+  const { data, error } = await sb
+    .from("orders")
+    .select("id, status, items, total, created_at")
+    .eq("user_id", state.user.id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    $("my-orders-list").innerHTML = `<p class="muted small">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  if (!data?.length) {
+    $("my-orders-list").innerHTML = `<p class="muted small">No orders yet.</p>`;
+    return;
+  }
+
+  $("my-orders-list").innerHTML = data
+    .map(
+      (o) => `
+        <div class="order-card">
+          <div class="row-between">
+            <strong>#${o.id.slice(0, 8)}</strong>
+            <span class="badge">${escapeHtml(o.status)}</span>
+          </div>
+          <div class="muted small">${new Date(o.created_at).toLocaleString()} · ${money(o.total)}</div>
+        </div>
+      `
+    )
+    .join("");
+}
+
+// --- Admin ---
+async function openAdminModal() {
+  if (!state.isAdmin) {
+    toast("Admin access required.", true);
+    return;
+  }
+  $("admin-modal").showModal();
+  await Promise.all([loadAdminKPIs(), renderAdminProducts(), renderAdminCategories(), loadAdminOrders()]);
+}
+
+async function loadAdminKPIs() {
+  const { data, error } = await sb.rpc("get_admin_revenue_summary");
+  if (error) {
+    $("admin-kpis").innerHTML = `<p class="muted small">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  const row = data?.[0] || { total_orders: 0, new_orders: 0, gross_revenue: 0 };
+  $("admin-kpis").innerHTML = `
+    <div class="kpi"><span>Total Orders</span><strong>${row.total_orders}</strong></div>
+    <div class="kpi"><span>New Orders</span><strong>${row.new_orders}</strong></div>
+    <div class="kpi"><span>Gross Revenue</span><strong>${money(row.gross_revenue)}</strong></div>
+  `;
+}
+
+function renderAdminCategoryOptions() {
+  const sel = $("prod-category");
+  sel.innerHTML =
+    `<option value="">Select category</option>` +
+    state.categories.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+}
+
+async function uploadProductImages(productId, fileList) {
+  const files = Array.from(fileList || []);
+  const uploadedUrls = [];
+
+  for (const file of files) {
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      throw new Error(`Unsupported file type: ${file.name}`);
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      throw new Error(`File exceeds 5MB limit: ${file.name}`);
+    }
+
+    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+    const path = `${productId}/${crypto.randomUUID()}.${ext}`;
+
+    const { error } = await sb.storage.from(BUCKET).upload(path, file, {
+      cacheControl: "3600",
+      upsert: false,
+    });
+    if (error) throw error;
+
+    const { data } = sb.storage.from(BUCKET).getPublicUrl(path);
+    uploadedUrls.push(data.publicUrl);
+  }
+
+  if (uploadedUrls.length) {
+    const { data: existing } = await sb
+      .from("product_images")
+      .select("sort_order")
+      .eq("product_id", productId);
+    const startIdx = (existing || []).length;
+
+    const rows = uploadedUrls.map((image_url, i) => ({
+      product_id: productId,
+      image_url,
+      sort_order: startIdx + i,
+    }));
+
+    const { error } = await sb.from("product_images").insert(rows);
+    if (error) throw error;
+  }
+}
+
+async function handleProductSave(e) {
+  e.preventDefault();
+  if (!state.isAdmin) return;
+
+  const existingId = $("prod-id").value.trim();
+  const payload = {
+    name: $("prod-name").value.trim(),
+    price: Number($("prod-price").value),
+    category_id: $("prod-category").value || null,
+    tag: $("prod-tag").value.trim() || null,
+    description: $("prod-desc").value.trim(),
+  };
+
+  try {
+    let productId = existingId;
+    if (existingId) {
+      const { error } = await sb.from("products").update(payload).eq("id", existingId);
+      if (error) throw error;
+    } else {
+      const { data, error } = await sb.from("products").insert(payload).select("id").single();
+      if (error) throw error;
+      productId = data.id;
+    }
+
+    await uploadProductImages(productId, $("prod-files").files);
+    toast(existingId ? "Product updated." : "Product created.");
+    resetProductForm();
+    await loadProducts();
+    await renderAdminProducts();
+  } catch (err) {
+    toast(err.message || "Save failed.", true);
+  }
 }
 
 function resetProductForm() {
-  $("#product-form").reset();
-  $("#product-id").value = "";
-  $("#product-form-title").textContent = "Add a product";
-  $("#save-product").textContent = "Add product";
-  $("#cancel-edit").hidden = true;
-  $("#admin-message").textContent = "";
+  $("product-form").reset();
+  $("prod-id").value = "";
+  $("product-form-title").textContent = "Add New Product";
 }
 
-function editProduct(productId) {
-  const product = products.find((entry) => entry.id === productId);
-  if (!product) return;
-  $("#product-id").value = product.id;
-  $("#product-name").value = product.name;
-  $("#product-price").value = product.price;
-  $("#product-category").value = product.category;
-  $("#product-image").value = product.image;
-  $("#product-description").value = product.description || "";
-  $("#product-form-title").textContent = "Edit product";
-  $("#save-product").textContent = "Save changes";
-  $("#cancel-edit").hidden = false;
-  $("#product-name").focus();
+async function renderAdminProducts() {
+  $("admin-products-list").innerHTML = state.products
+    .map(
+      (p) => `
+        <div class="admin-row">
+          <div>
+            <strong>${escapeHtml(p.name)}</strong>
+            <div class="muted small">${money(p.price)} · ${p.images.length} photo(s)</div>
+          </div>
+          <div class="row-gap">
+            <button class="btn btn-sm btn-ghost" data-edit-prod="${p.id}" type="button">Edit</button>
+            <button class="btn btn-sm btn-ghost" data-del-prod="${p.id}" type="button">Delete</button>
+          </div>
+        </div>
+      `
+    )
+    .join("");
+
+  $("admin-products-list").querySelectorAll("[data-edit-prod]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = state.products.find((x) => x.id === btn.dataset.editProd);
+      if (!p) return;
+      $("prod-id").value = p.id;
+      $("prod-name").value = p.name;
+      $("prod-price").value = p.price;
+      $("prod-category").value = p.category_id || "";
+      $("prod-tag").value = p.tag || "";
+      $("prod-desc").value = p.description || "";
+      $("product-form-title").textContent = "Edit Product";
+    });
+  });
+
+  $("admin-products-list").querySelectorAll("[data-del-prod]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const { error } = await sb.from("products").delete().eq("id", btn.dataset.delProd);
+      if (error) return toast(error.message, true);
+      toast("Product deleted.");
+      await loadProducts();
+      await renderAdminProducts();
+    });
+  });
 }
 
-function handleProductSubmit(event) {
-  event.preventDefault();
-  const id = $("#product-id").value;
-  const existing = id ? products.find((product) => product.id === id) : null;
-  const product = {
-    id: id || `product-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    name: $("#product-name").value.trim(),
-    category: $("#product-category").value,
-    price: Number($("#product-price").value),
-    image: $("#product-image").value.trim(),
-    description: $("#product-description").value.trim(),
-  };
-  if (!product.name || !Number.isFinite(product.price) || product.price <= 0 || !product.image) {
-    $("#admin-message").textContent = "Enter a product name, valid price, and image URL.";
+async function handleCategorySave(e) {
+  e.preventDefault();
+  if (!state.isAdmin) return;
+  const name = $("cat-name").value.trim();
+  const sort_order = Number($("cat-sort").value || 0);
+
+  const { error } = await sb.from("categories").insert({ name, slug: slugify(name), sort_order });
+  if (error) return toast(error.message, true);
+  $("category-form").reset();
+  toast("Category added.");
+  await loadCategories();
+  renderAdminCategories();
+}
+
+function renderAdminCategories() {
+  $("admin-categories-list").innerHTML = state.categories
+    .map(
+      (c) => `
+        <div class="admin-row">
+          <span><strong>${escapeHtml(c.name)}</strong> <span class="muted small">(${escapeHtml(c.slug)})</span></span>
+          <button class="btn btn-sm btn-ghost" data-del-cat="${c.id}" type="button">Delete</button>
+        </div>
+      `
+    )
+    .join("");
+
+  $("admin-categories-list").querySelectorAll("[data-del-cat]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const { error } = await sb.from("categories").delete().eq("id", btn.dataset.delCat);
+      if (error) return toast(error.message, true);
+      toast("Category deleted.");
+      await loadCategories();
+      renderAdminCategories();
+    });
+  });
+}
+
+async function loadAdminOrders() {
+  const { data, error } = await sb
+    .from("orders")
+    .select("id, customer_name, phone, status, total, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    $("admin-orders-list").innerHTML = `<p class="muted small">${escapeHtml(error.message)}</p>`;
     return;
   }
-  const nextProducts = existing
-    ? products.map((item) => item.id === id ? { ...item, ...product } : item)
-    : [...products, product];
-  if (!saveToStorage(STORAGE_KEYS.products, nextProducts)) return;
-  products = nextProducts;
-  renderFilters();
-  renderProducts();
-  renderCart();
-  activeAdminTab = "products";
-  renderAdminPanel();
-  resetProductForm();
-  $("#admin-message").textContent = existing ? "Product updated." : "Product added.";
+
+  state.adminOrders = data || [];
+  const statuses = ["New", "Confirmed", "Shipped", "Delivered", "Cancelled"];
+
+  $("admin-orders-list").innerHTML = state.adminOrders
+    .map(
+      (o) => `
+        <div class="admin-row">
+          <div>
+            <strong>#${o.id.slice(0, 8)} — ${escapeHtml(o.customer_name)}</strong>
+            <div class="muted small">${escapeHtml(o.phone)} · ${money(o.total)}</div>
+          </div>
+          <select data-order-status="${o.id}">
+            ${statuses.map((s) => `<option value="${s}" ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}
+          </select>
+        </div>
+      `
+    )
+    .join("");
+
+  $("admin-orders-list").querySelectorAll("[data-order-status]").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      const { error: upErr } = await sb
+        .from("orders")
+        .update({ status: sel.value })
+        .eq("id", sel.dataset.orderStatus);
+      if (upErr) return toast(upErr.message, true);
+      toast("Order status updated.");
+      await loadAdminKPIs();
+    });
+  });
 }
 
-function deleteProduct(productId) {
-  const product = products.find((entry) => entry.id === productId);
-  if (!product || !window.confirm(`Delete "${product.name}" from the store?`)) return;
-  const nextProducts = products.filter((entry) => entry.id !== productId);
-  if (!saveToStorage(STORAGE_KEYS.products, nextProducts)) return;
-  products = nextProducts;
-  cart = cart.filter((item) => item.productId !== productId);
-  saveToStorage(STORAGE_KEYS.cart, cart);
-  renderFilters();
-  renderProducts();
-  renderCart();
-  activeAdminTab = "products";
-  renderAdminPanel();
-  resetProductForm();
-  showToast(`${product.name} removed from the store.`);
-}
-
-document.addEventListener("click", (event) => {
-  if (event.target.id === "overlay") {
-    closePanels();
-    return;
-  }
-  const target = event.target.closest("button");
-  if (!target) return;
-  if (target.matches("[data-category]")) {
-    activeCategory = target.dataset.category;
-    renderFilters();
+// --- Wiring ---
+function bindEvents() {
+  $("search-input").addEventListener("input", (e) => {
+    state.search = e.target.value;
     renderProducts();
-  } else if (target.matches("[data-add-to-cart]")) {
-    addToCart(target.dataset.addToCart);
-  } else if (target.matches("[data-quantity]")) {
-    changeQuantity(target.dataset.quantity, Number(target.dataset.change));
-  } else if (target.matches("[data-edit-product]")) {
-    editProduct(target.dataset.editProduct);
-  } else if (target.matches("[data-delete-product]")) {
-    deleteProduct(target.dataset.deleteProduct);
-  } else if (target.matches("[data-admin-tab]")) {
-    activeAdminTab = target.dataset.adminTab;
-    renderAdminPanel();
-  } else if (target.id === "cart-open") {
-    openCart();
-  } else if (target.id === "admin-open") {
-    openAdmin();
-  } else if (target.id === "admin-logout") {
-    isAdminAuthenticated = false;
-    sessionStorage.removeItem("sole-studio-admin-auth");
-    renderAdminDashboard();
-    $("#admin-username").focus();
-  } else if (target.matches("[data-close]") || target.id === "overlay") {
-    closePanels();
-  } else if (target.id === "cancel-edit") {
-    resetProductForm();
-  } else if (target.id === "checkout-button") {
-    $("#cart-footer").hidden = true;
-    $("#checkout-form").hidden = false;
-    $("#checkout-success").hidden = true;
-    $("#customer-name").focus();
-  } else if (target.id === "checkout-back") {
-    $("#checkout-form").hidden = true;
-    $("#cart-footer").hidden = false;
-  }
-});
+  });
+  $("sort-select").addEventListener("change", (e) => {
+    state.sort = e.target.value;
+    renderProducts();
+  });
 
-document.addEventListener("click", (event) => {
-  const link = event.target.closest("[data-nav-category]");
-  if (!link) return;
-  activeCategory = link.dataset.navCategory;
-  renderFilters();
-  renderProducts();
-});
+  $("cart-open").addEventListener("click", () => $("cart-drawer").classList.remove("hidden"));
+  $("cart-close").addEventListener("click", () => $("cart-drawer").classList.add("hidden"));
+  $("checkout-form").addEventListener("submit", handleCheckout);
 
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closePanels();
-});
+  $("account-open").addEventListener("click", () => $("account-modal").showModal());
+  $("account-close").addEventListener("click", () => $("account-modal").close());
+  $("tab-signin").addEventListener("click", () => {
+    state.authMode = "signin";
+    $("tab-signin").classList.add("active");
+    $("tab-signup").classList.remove("active");
+    $("auth-submit").textContent = "Sign In";
+  });
+  $("tab-signup").addEventListener("click", () => {
+    state.authMode = "signup";
+    $("tab-signup").classList.add("active");
+    $("tab-signin").classList.remove("active");
+    $("auth-submit").textContent = "Create Account";
+  });
+  $("auth-form").addEventListener("submit", handleAuthSubmit);
+  $("sign-out-btn").addEventListener("click", async () => {
+    await sb.auth.signOut();
+    await refreshSession();
+    toast("Signed out.");
+  });
 
-$("#product-search").addEventListener("input", (event) => {
-  searchTerm = event.target.value.trim().toLowerCase();
-  renderProducts();
-});
+  $("detail-close").addEventListener("click", () => $("product-modal").close());
+  $("size-options").querySelectorAll("[data-size]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("size-options").querySelectorAll("[data-size]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.selectedSize = btn.dataset.size;
+    });
+  });
+  $("detail-add-cart").addEventListener("click", () => {
+    if (state.activeProduct) addToCart(state.activeProduct, state.selectedSize);
+  });
+  $("review-form").addEventListener("submit", handleReviewSubmit);
 
-document.addEventListener("submit", (event) => {
-  if (event.target.id === "admin-login-form") handleAdminLogin(event);
-  else if (event.target.id === "product-form") handleProductSubmit(event);
-  else if (event.target.id === "checkout-form") handleCheckout(event);
-});
+  $("admin-open").addEventListener("click", openAdminModal);
+  $("admin-close").addEventListener("click", () => $("admin-modal").close());
+  $("product-form").addEventListener("submit", handleProductSave);
+  $("prod-reset").addEventListener("click", resetProductForm);
+  $("category-form").addEventListener("submit", handleCategorySave);
 
-document.addEventListener("change", (event) => {
-  const statusControl = event.target.closest("[data-order-status]");
-  if (statusControl) updateOrderStatus(statusControl.dataset.orderStatus, statusControl.value);
-});
+  document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-admin-tab]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const tab = btn.dataset.adminTab;
+      $("admin-tab-products").classList.toggle("hidden", tab !== "products");
+      $("admin-tab-categories").classList.toggle("hidden", tab !== "categories");
+      $("admin-tab-orders").classList.toggle("hidden", tab !== "orders");
+    });
+  });
 
-$("#newsletter-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  $("#newsletter-message").textContent = "Thanks for stopping by! Newsletter signup isn't connected yet.";
-  event.currentTarget.reset();
-});
+  sb.auth.onAuthStateChange(() => {
+    refreshSession();
+  });
 
-renderFilters();
-renderProducts();
-renderCart();
-$("#year").textContent = new Date().getFullYear();
+  initZoomStage();
+}
+
+(async function init() {
+  bindEvents();
+  renderCart();
+  await refreshSession();
+  await Promise.all([loadCategories(), loadProducts()]);
+})();
