@@ -8,10 +8,12 @@ const BUCKET = cfg.bucket || "product-media";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const CART_KEY = "cloudstep_cart_v1";
+const ADMIN_GATE = { username: "waqar", password: "Waq03158" };
 
 const state = {
   user: null,
   isAdmin: false,
+  adminUnlocked: false,
   authMode: "signin",
   categories: [],
   products: [],
@@ -22,6 +24,7 @@ const state = {
   activeProduct: null,
   selectedSize: "EU 42",
   adminOrders: [],
+  mobileZoomed: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +44,7 @@ function saveCart() {
 
 function toast(msg, isError = false) {
   const el = $("toast");
+  if (!el) return;
   el.textContent = msg;
   el.className = `toast ${isError ? "toast-error" : ""}`;
   clearTimeout(toast._t);
@@ -80,6 +84,8 @@ async function refreshSession() {
       .eq("id", state.user.id)
       .maybeSingle();
     state.isAdmin = profile?.role === "admin";
+  } else {
+    state.adminUnlocked = false;
   }
 
   renderAuthUI();
@@ -251,16 +257,18 @@ function renderProducts() {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const prod = state.products.find((x) => x.id === btn.dataset.quickAdd);
-      if (prod) addToCart(prod, "EU 42");
+      if (prod) addToCart(prod, state.selectedSize || "EU 42");
     });
   });
 }
 
-// --- Detail Modal, Cursor Zoom & Reviews ---
+// --- Detail Modal, Cursor/Tap Zoom & Reviews ---
 async function openProductDetail(productId) {
   const prod = state.products.find((x) => x.id === productId);
   if (!prod) return;
   state.activeProduct = prod;
+  state.mobileZoomed = false;
+  resetZoomStage();
 
   $("detail-title").textContent = prod.name;
   $("detail-price").textContent = money(prod.price);
@@ -284,6 +292,8 @@ async function openProductDetail(productId) {
     t.addEventListener("click", () => {
       thumbs.querySelectorAll(".thumb").forEach((x) => x.classList.remove("active"));
       t.classList.add("active");
+      state.mobileZoomed = false;
+      resetZoomStage();
       setDetailImage(t.dataset.src);
     });
   });
@@ -298,9 +308,20 @@ function setDetailImage(url) {
   img.alt = state.activeProduct?.name || "Product";
 }
 
+function resetZoomStage() {
+  const stage = $("zoom-stage");
+  if (!stage) return;
+  stage.style.setProperty("--zoom", "1");
+  stage.style.setProperty("--zx", "50%");
+  stage.style.setProperty("--zy", "50%");
+}
+
 function initZoomStage() {
   const stage = $("zoom-stage");
+  if (!stage) return;
+
   stage.addEventListener("mousemove", (e) => {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
     const rect = stage.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
     const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
@@ -308,10 +329,24 @@ function initZoomStage() {
     stage.style.setProperty("--zy", `${y}%`);
     stage.style.setProperty("--zoom", "2.2");
   });
+
   stage.addEventListener("mouseleave", () => {
-    stage.style.setProperty("--zoom", "1");
-    stage.style.setProperty("--zx", "50%");
-    stage.style.setProperty("--zy", "50%");
+    if (!state.mobileZoomed) resetZoomStage();
+  });
+
+  stage.addEventListener("click", (e) => {
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    state.mobileZoomed = !state.mobileZoomed;
+    if (!state.mobileZoomed) {
+      resetZoomStage();
+      return;
+    }
+    const rect = stage.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    stage.style.setProperty("--zx", `${x}%`);
+    stage.style.setProperty("--zy", `${y}%`);
+    stage.style.setProperty("--zoom", "2.2");
   });
 }
 
@@ -517,10 +552,22 @@ async function loadMyOrders() {
 
 // --- Admin ---
 async function openAdminModal() {
-  if (!state.isAdmin) {
-    toast("Admin access required.", true);
+  if (!state.user || !state.isAdmin) {
+    toast("Admin Supabase session required.", true);
+    $("account-modal").showModal();
     return;
   }
+
+  if (!state.adminUnlocked) {
+    const username = (window.prompt("Admin username:") || "").trim();
+    const password = window.prompt("Admin password:") || "";
+    if (username !== ADMIN_GATE.username || password !== ADMIN_GATE.password) {
+      toast("Invalid admin gate credentials.", true);
+      return;
+    }
+    state.adminUnlocked = true;
+  }
+
   $("admin-modal").showModal();
   await Promise.all([loadAdminKPIs(), renderAdminProducts(), renderAdminCategories(), loadAdminOrders()]);
 }
@@ -591,7 +638,7 @@ async function uploadProductImages(productId, fileList) {
 
 async function handleProductSave(e) {
   e.preventDefault();
-  if (!state.isAdmin) return;
+  if (!state.isAdmin || !state.adminUnlocked) return;
 
   const existingId = $("prod-id").value.trim();
   const payload = {
@@ -674,7 +721,7 @@ async function renderAdminProducts() {
 
 async function handleCategorySave(e) {
   e.preventDefault();
-  if (!state.isAdmin) return;
+  if (!state.isAdmin || !state.adminUnlocked) return;
   const name = $("cat-name").value.trim();
   const sort_order = Number($("cat-sort").value || 0);
 
@@ -784,6 +831,7 @@ function bindEvents() {
   $("auth-form").addEventListener("submit", handleAuthSubmit);
   $("sign-out-btn").addEventListener("click", async () => {
     await sb.auth.signOut();
+    state.adminUnlocked = false;
     await refreshSession();
     toast("Signed out.");
   });
@@ -828,6 +876,10 @@ function bindEvents() {
 (async function init() {
   bindEvents();
   renderCart();
+  if (!cfg.url || !cfg.anonKey) {
+    toast("Missing SUPABASE_CONFIG in config.js", true);
+    return;
+  }
   await refreshSession();
   await Promise.all([loadCategories(), loadProducts()]);
 })();
