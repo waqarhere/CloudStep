@@ -2,8 +2,12 @@ const cfg = window.SUPABASE_CONFIG || {};
 if (!cfg.url || !cfg.anonKey) {
   console.error("Missing SUPABASE_CONFIG in config.js");
 }
+const sb = (cfg.url && cfg.anonKey)
+  ? window.supabase.createClient(cfg.url, cfg.anonKey)
+  : null;
 
-const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+
+//const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 const BUCKET = cfg.bucket || "product-media";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
