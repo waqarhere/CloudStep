@@ -156,10 +156,10 @@ async function handleAuthSubmit(e) {
 
   const res = state.authMode === "signup"
     ? await sb.auth.signUp({
-        email,
-        password,
-        options: { emailRedirectTo: window.location.origin },
-      })
+      email,
+      password,
+      options: { emailRedirectTo: window.location.origin },
+    })
     : await sb.auth.signInWithPassword({ email, password });
 
   if (res.error) {
@@ -923,6 +923,34 @@ function bindEvents() {
       $("admin-tab-products").classList.toggle("hidden", tab !== "products");
       $("admin-tab-categories").classList.toggle("hidden", tab !== "categories");
       $("admin-tab-orders").classList.toggle("hidden", tab !== "orders");
+    });
+  });
+  $("search-toggle").addEventListener("click", () => {
+    const drawer = $("search-drawer");
+    drawer.classList.toggle("hidden");
+    if (!drawer.classList.contains("hidden")) $("search-input").focus();
+  });
+
+  $("menu-open").addEventListener("click", () => $("mobile-nav-drawer").classList.remove("hidden"));
+  $("menu-close").addEventListener("click", () => $("mobile-nav-drawer").classList.add("hidden"));
+  $("mobile-story-link").addEventListener("click", () => $("mobile-nav-drawer").classList.add("hidden"));
+
+  document.querySelectorAll("[data-nav-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slug = btn.dataset.navCat;
+      if (slug === "all") {
+        state.activeCategory = "all";
+      } else {
+        const matched = state.categories.find((c) => slugify(c.slug || c.name) === slug);
+        state.activeCategory = matched ? matched.id : "all";
+      }
+      document.querySelectorAll(".nav-link[data-nav-cat]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.navCat === slug);
+      });
+      renderCategoryPills();
+      renderProducts();
+      $("mobile-nav-drawer").classList.add("hidden");
+      $("catalog").scrollIntoView({ behavior: "smooth" });
     });
   });
 
