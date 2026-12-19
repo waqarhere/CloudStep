@@ -36,6 +36,17 @@
     </nav>
   </header>
 
+  <!-- Side Email Confirmation Status Pill -->
+  <aside id="email-confirm-side" class="email-side hidden" aria-live="polite">
+    <div class="email-side-head">
+      <span id="email-status-dot" class="status-dot"></span>
+      <strong id="email-status-title">Email Status</strong>
+      <button id="email-side-close" class="icon-btn icon-btn-sm" type="button" aria-label="Dismiss email notice">✕</button>
+    </div>
+    <p id="email-status-text" class="small muted"></p>
+    <button id="resend-confirm-btn" class="btn btn-sm btn-ghost hidden" type="button">Resend Confirmation</button>
+  </aside>
+
   <main id="top" class="container">
     <section class="hero">
       <div>

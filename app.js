@@ -6,12 +6,11 @@ const sb = (cfg.url && cfg.anonKey)
   ? window.supabase.createClient(cfg.url, cfg.anonKey)
   : null;
 
-
-//const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
 const BUCKET = cfg.bucket || "product-media";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const CART_KEY = "cloudstep_cart_v1";
+const ADMIN_EMAIL = "waqarahme530@gmail.com";
 const ADMIN_GATE = { username: "waqar", password: "Waq03158" };
 
 const state = {
@@ -29,9 +28,14 @@ const state = {
   selectedSize: "EU 42",
   adminOrders: [],
   mobileZoomed: false,
+  emailNoticeDismissed: false,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function isAuthorizedAdminEmail(user) {
+  return (user?.email || "").trim().toLowerCase() === ADMIN_EMAIL;
+}
 
 function loadCart() {
   try {
@@ -75,13 +79,41 @@ function money(val) {
   return `$${Number(val || 0).toFixed(2)}`;
 }
 
-// --- Auth & Session ---
+// --- Auth, Side Email Confirmation & Session ---
+function renderEmailSideNotice() {
+  const box = $("email-confirm-side");
+  const title = $("email-status-title");
+  const text = $("email-status-text");
+  const resendBtn = $("resend-confirm-btn");
+  if (!box) return;
+
+  if (!state.user || state.emailNoticeDismissed) {
+    box.classList.add("hidden");
+    return;
+  }
+
+  const verified = Boolean(state.user.email_confirmed_at);
+  box.classList.remove("hidden");
+  box.classList.toggle("is-verified", verified);
+  box.classList.toggle("is-pending", !verified);
+
+  if (verified) {
+    title.textContent = "Email Confirmed";
+    text.textContent = `${state.user.email} is verified.`;
+    resendBtn.classList.add("hidden");
+  } else {
+    title.textContent = "Confirm Your Email";
+    text.textContent = `Verification pending for ${state.user.email}.`;
+    resendBtn.classList.remove("hidden");
+  }
+}
+
 async function refreshSession() {
   const { data: { session } } = await sb.auth.getSession();
   state.user = session?.user ?? null;
   state.isAdmin = false;
 
-  if (state.user) {
+  if (state.user && isAuthorizedAdminEmail(state.user)) {
     const { data: profile } = await sb
       .from("profiles")
       .select("role")
@@ -93,6 +125,7 @@ async function refreshSession() {
   }
 
   renderAuthUI();
+  renderEmailSideNotice();
 }
 
 function renderAuthUI() {
@@ -112,7 +145,8 @@ function renderAuthUI() {
     $("my-orders-list").innerHTML = "";
   }
 
-  adminBtn.classList.toggle("hidden", !state.isAdmin);
+  const showAdmin = Boolean(state.user && state.isAdmin && isAuthorizedAdminEmail(state.user));
+  adminBtn.classList.toggle("hidden", !showAdmin);
 }
 
 async function handleAuthSubmit(e) {
@@ -121,7 +155,11 @@ async function handleAuthSubmit(e) {
   const password = $("auth-password").value;
 
   const res = state.authMode === "signup"
-    ? await sb.auth.signUp({ email, password })
+    ? await sb.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.origin },
+      })
     : await sb.auth.signInWithPassword({ email, password });
 
   if (res.error) {
@@ -129,10 +167,22 @@ async function handleAuthSubmit(e) {
     return;
   }
 
-  toast(state.authMode === "signup" ? "Account created. Check email if confirmation is enabled." : "Signed in.");
+  state.emailNoticeDismissed = false;
+  toast(state.authMode === "signup" ? "Account created. Check your side notice for confirmation." : "Signed in.");
   $("auth-form").reset();
   await refreshSession();
   if (state.user) $("account-modal").close();
+}
+
+async function handleResendConfirmation() {
+  if (!state.user?.email) return;
+  const { error } = await sb.auth.resend({
+    type: "signup",
+    email: state.user.email,
+    options: { emailRedirectTo: window.location.origin },
+  });
+  if (error) return toast(error.message, true);
+  toast("Confirmation email resent.");
 }
 
 // --- Catalog ---
@@ -556,9 +606,8 @@ async function loadMyOrders() {
 
 // --- Admin ---
 async function openAdminModal() {
-  if (!state.user || !state.isAdmin) {
-    toast("Admin Supabase session required.", true);
-    $("account-modal").showModal();
+  if (!state.user || !state.isAdmin || !isAuthorizedAdminEmail(state.user)) {
+    toast("Admin access is restricted to waqarahme530@gmail.com.", true);
     return;
   }
 
@@ -642,7 +691,7 @@ async function uploadProductImages(productId, fileList) {
 
 async function handleProductSave(e) {
   e.preventDefault();
-  if (!state.isAdmin || !state.adminUnlocked) return;
+  if (!state.isAdmin || !state.adminUnlocked || !isAuthorizedAdminEmail(state.user)) return;
 
   const existingId = $("prod-id").value.trim();
   const payload = {
@@ -725,7 +774,7 @@ async function renderAdminProducts() {
 
 async function handleCategorySave(e) {
   e.preventDefault();
-  if (!state.isAdmin || !state.adminUnlocked) return;
+  if (!state.isAdmin || !state.adminUnlocked || !isAuthorizedAdminEmail(state.user)) return;
   const name = $("cat-name").value.trim();
   const sort_order = Number($("cat-sort").value || 0);
 
@@ -814,6 +863,12 @@ function bindEvents() {
     renderProducts();
   });
 
+  $("email-side-close").addEventListener("click", () => {
+    state.emailNoticeDismissed = true;
+    renderEmailSideNotice();
+  });
+  $("resend-confirm-btn").addEventListener("click", handleResendConfirmation);
+
   $("cart-open").addEventListener("click", () => $("cart-drawer").classList.remove("hidden"));
   $("cart-close").addEventListener("click", () => $("cart-drawer").classList.add("hidden"));
   $("checkout-form").addEventListener("submit", handleCheckout);
@@ -836,6 +891,7 @@ function bindEvents() {
   $("sign-out-btn").addEventListener("click", async () => {
     await sb.auth.signOut();
     state.adminUnlocked = false;
+    state.emailNoticeDismissed = false;
     await refreshSession();
     toast("Signed out.");
   });
@@ -870,7 +926,10 @@ function bindEvents() {
     });
   });
 
-  sb.auth.onAuthStateChange(() => {
+  sb.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+      state.emailNoticeDismissed = false;
+    }
     refreshSession();
   });
 
